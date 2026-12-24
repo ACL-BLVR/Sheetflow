@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SheetFlow Analytics — Automated Excel & Financial ETL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    .drop-active { border-color: #10b981 !important; background-color: rgba(16, 185, 129, 0.08) !important; }
+    .toast-enter { animation: slideUp 0.25s ease-out forwards; }
+    @keyframes slideUp {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased transition-colors duration-200">
+
+  <!-- ==================== TOP BAR ==================== -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <i data-lucide="file-spreadsheet" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base sm:text-lg tracking-tight">SheetFlow <span class="text-emerald-500">Analytics</span></span>
+            <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="engine-badge-text" data-i18n="demoEngine">ETL Demo Interactivo</span>
+            </span>
+          </div>
+          <p class="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate" data-i18n="subtitle">
+            Limpieza Automática de Excel, Detección de Anomalías &amp; Reportes con Fórmulas Vivas
+          </p>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2">
+        <!-- Language Toggle -->
+        <div class="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 p-0.5">
+          <button id="btn-lang-es" onclick="setLanguage('es')" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-all">ES</button>
+          <button id="btn-lang-en" onclick="setLanguage('en')" class="px-2.5 py-1 text-xs font-semibold rounded-md transition-all">EN</button>
+        </div>
+
+        <!-- Theme Toggle -->
+        <button onclick="toggleTheme()" title="Toggle Theme" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors">
+          <i id="theme-icon" data-lucide="sun" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Download Clean CSV -->
+        <button onclick="exportCleanCSV()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors">
+          <i data-lucide="file-down" class="w-3.5 h-3.5 text-cyan-500"></i>
+          <span data-i18n="exportCsv">CSV Limpio</span>
+        </button>
+
+        <!-- Primary CTA: Download Executive Excel -->
+        <button id="btn-export-xlsx" onclick="exportExecutiveExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/25 transition-all">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span data-i18n="exportXlsx">Descargar Excel (.xlsx)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- INGESTION & CONTROLS PANEL -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Upload Dropzone -->
+      <label id="dropzone" class="lg:col-span-5 cursor-pointer group rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 bg-white dark:bg-slate-900/70 p-4 flex items-center gap-4 transition-all">
+        <input type="file" id="file-input" accept=".xlsx,.xls,.csv" class="hidden" />
+        <div class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-500 group-hover:scale-105 transition-transform flex items-center justify-center shrink-0">
+          <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate" data-i18n="dropTitle">Suelta tu archivo .xlsx o .csv aquí</p>
+          <p id="active-file-label" class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5"></p>
+          <div class="flex flex-wrap items-center gap-2 mt-2">
+            <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300" data-i18n="dropChoose">Elegir archivo</span>
+            <button type="button" onclick="event.preventDefault(); event.stopPropagation(); loadDemoDataset('saas');" class="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 transition-colors" data-i18n="demoSaas">Demo: SaaS B2B</button>
+            <button type="button" onclick="event.preventDefault(); event.stopPropagation(); loadDemoDataset('ecommerce');" class="px-2 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/25 text-[10px] font-semibold text-cyan-600 dark:text-cyan-400 transition-colors" data-i18n="demoEcom">Demo: E-Commerce</button>
+          </div>
+        </div>
+      </label>
+
+      <!-- Smart Column Mapper & Auto-Clean Switch -->
+      <div class="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-emerald-500"></i>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300" data-i18n="mapperTitle">Mapeo Inteligente de Columnas</h2>
+          </div>
+
+          <!-- Deduplication Switch -->
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <input id="toggle-dedupe" type="checkbox" checked onchange="reprocessPipeline()" class="accent-emerald-500 w-3.5 h-3.5 rounded" />
+            <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200" data-i18n="autoDedupe">Eliminar duplicados automáticamente</span>
+            <span id="dedupe-pill" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400">0</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1" data-i18n="colSheet">Hoja</label>
+            <select id="sel-sheet" onchange="onSheetChanged()" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1" data-i18n="colDate">Fecha</label>
+            <select id="sel-date" onchange="reprocessPipeline()" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1" data-i18n="colIncome">Ingresos</label>
+            <select id="sel-income" onchange="reprocessPipeline()" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1" data-i18n="colExpense">Gastos</label>
+            <select id="sel-expense" onchange="reprocessPipeline()" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></select>
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-[10px] font-semibold uppercase text-slate-400 mb-1" data-i18n="colCategory">Categoría</label>
+            <select id="sel-category" onchange="reprocessPipeline()" class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"></select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI CARDS -->
+    <section id="kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <!-- Dynamically rendered -->
+    </section>
+
+    <!-- AUTOMATED CFO DIAGNOSIS BANNER -->
+    <section id="cfo-banner" class="rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-md shadow-emerald-600/25">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </div>
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400" data-i18n="cfoTitle">Diagnóstico Automático del Pipeline</h3>
+            <span id="date-range-badge" class="text-[11px] font-mono text-slate-500 dark:text-slate-400"></span>
+          </div>
+          <p id="cfo-summary-text" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed"></p>
+        </div>
+      </div>
+      <button onclick="setTab('audit')" class="shrink-0 self-start md:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/90 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 transition-colors">
+        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-amber-500"></i>
+        <span id="audit-quick-btn">Ver Auditoría</span>
+      </button>
+    </section>
+
+    <!-- VIEW NAVIGATION TABS -->
+    <section class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5">
+      <div class="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-950/70 p-1 rounded-lg overflow-x-auto max-w-full">
+        <button id="tab-dashboard" onclick="setTab('dashboard')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all">
+          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+          <span data-i18n="tabDashboard">Dashboard Ejecutivo</span>
+        </button>
+        <button id="tab-audit" onclick="setTab('audit')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all">
+          <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+          <span data-i18n="tabAudit">Limpieza &amp; Anomalías</span>
+          <span id="tab-audit-count" class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-600 dark:text-amber-400">0</span>
+        </button>
+        <button id="tab-ledger" onclick="setTab('ledger')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all">
+          <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+          <span data-i18n="tabLedger">Resumen Semanal</span>
+        </button>
+        <button id="tab-api" onclick="setTab('api')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all">
+          <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+          <span data-i18n="tabApi">Python ETL API</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 px-2">
+        <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i>
+        <span id="rows-processed-label"></span>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 1: EXECUTIVE DASHBOARD ==================== -->
+    <section id="view-dashboard" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Weekly Cashflow Chart -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-bold text-sm" data-i18n="chartWeeklyTitle">Flujo de Caja Semanal (Ingresos vs. Gastos vs. Utilidad)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="chartWeeklySub">Agrupación automática por semana calendario (Lunes a Domingo)</p>
+            </div>
+            <i data-lucide="trending-up" class="w-4 h-4 text-emerald-500"></i>
+          </div>
+          <div class="relative h-[300px]">
+            <canvas id="chart-weekly"></canvas>
+          </div>
+        </div>
+
+        <!-- Category Breakdown Chart -->
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-bold text-sm" data-i18n="chartCatTitle">Impacto Financiero por Categoría</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="chartCatSub">Principales generadores de ingreso y centros de costo</p>
+            </div>
+            <i data-lucide="pie-chart" class="w-4 h-4 text-cyan-500"></i>
+          </div>
+          <div id="cat-chart-container" class="relative h-[300px]">
+            <canvas id="chart-category"></canvas>
+          </div>
+          <div id="cat-chart-empty" class="hidden h-[300px] items-center justify-center text-xs text-slate-400 text-center" data-i18n="noCatSelected">
+            Selecciona una columna de Categoría para ver este desglose.
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Category Cards -->
+      <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5">
+        <h3 class="font-bold text-sm mb-3" data-i18n="catSummaryTitle">Eficiencia y Margen por Categoría</h3>
+        <div id="category-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: DATA CLEANING & ANOMALIES ==================== -->
+    <section id="view-audit" class="hidden space-y-6">
+      <!-- Audit Summary Cards -->
+      <div id="audit-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+      <!-- Statistical Anomalies Table (Z-Score) -->
+      <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div class="p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-sm flex items-center gap-2">
+              <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-500"></i>
+              <span data-i18n="anomalyTitle">Detector Estadístico de Anomalías (Z-Score &ge; 2.0)</span>
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="anomalySub">
+              Identifica transacciones atípicas que se desvían significativamente del promedio histórico para auditoría rápida
+            </p>
+          </div>
+          <span class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 self-start">
+            z = (x - &mu;) / &sigma;
+          </span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200/80 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50/70 dark:bg-slate-950/50">
+                <th class="py-3 px-4 font-semibold" data-i18n="colRow">Fila Excel</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colDate">Fecha</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colCategory">Categoría</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colType">Tipo</th>
+                <th class="py-3 px-4 font-semibold text-right" data-i18n="colAmount">Monto</th>
+                <th class="py-3 px-4 font-semibold text-right">Z-Score</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colReason">Motivo Detectado</th>
+              </tr>
+            </thead>
+            <tbody id="anomaly-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Data Hygiene Issues Log -->
+      <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div class="p-5 border-b border-slate-200/80 dark:border-slate-800">
+          <h3 class="font-bold text-sm flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i>
+            <span data-i18n="hygieneTitle">Bitácora de Limpieza ETL (Duplicados y Errores de Formato)</span>
+          </h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="hygieneSub">
+            Filas interceptadas automáticamente para evitar distorsiones en los totales financieros
+          </p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200/80 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50/70 dark:bg-slate-950/50">
+                <th class="py-3 px-4 font-semibold" data-i18n="colRow">Fila Excel</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colIssue">Incidencia</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colDetail">Detalle</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colActionTaken">Acción del Motor</th>
+              </tr>
+            </thead>
+            <tbody id="hygiene-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: WEEKLY P&L LEDGER ==================== -->
+    <section id="view-ledger" class="hidden">
+      <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div class="p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-sm" data-i18n="ledgerTitle">Estado de Resultados Semanal (P&amp;L)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="ledgerSub">
+              Esta tabla se exporta a Excel con fórmulas dinámicas SUMIFS y COUNTIFS conectadas a la pestaña de datos limpios
+            </p>
+          </div>
+          <button onclick="exportExecutiveExcel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors self-start">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+            <span data-i18n="exportXlsx">Descargar Excel (.xlsx)</span>
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-right border-collapse text-xs font-mono">
+            <thead>
+              <tr class="border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-sans uppercase tracking-wider text-slate-500 bg-slate-50/70 dark:bg-slate-950/50">
+                <th class="py-3 px-4 text-left font-semibold" data-i18n="colWeek">Semana</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colIncome">Ingresos</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colExpense">Gastos</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colProfit">Ganancia Neta</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colMargin">Margen %</th>
+                <th class="py-3 px-4 font-semibold" data-i18n="colTx">Movimientos</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800/70"></tbody>
+            <tfoot id="ledger-tfoot" class="bg-slate-50 dark:bg-slate-950/80 font-bold border-t-2 border-slate-300 dark:border-slate-700"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: PYTHON ETL API ==================== -->
+    <section id="view-api" class="hidden space-y-6">
+      <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200/80 dark:border-slate-800">
+          <div>
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 mb-2">
+              Python 3 + FastAPI + OpenPyXL + Statistical Z-Score ETL
+            </div>
+            <h2 class="text-lg font-bold" data-i18n="apiTitle">Motor ETL &amp; Generador Excel en Python</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" data-i18n="apiDesc">
+              Cuando corre con sheetflow_main.py, la limpieza, el cálculo de anomalías Z-Score y la exportación nativa a Excel con fórmulas vivas y gráficos editables se ejecutan directamente en Python.
+            </p>
+          </div>
+          <a href="/docs" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition-all shrink-0 self-start">
+            <i data-lucide="external-link" class="w-4 h-4"></i>
+            <span data-i18n="openSwagger">Abrir Swagger UI (/docs)</span>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-5">
+          <div class="space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3" data-i18n="apiEndpoints">Endpoints REST del Pipeline ETL</h3>
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">GET</span>
+              <code class="text-xs font-mono">/api/v1/health</code>
+              <span class="text-[11px] text-slate-500 ml-auto hidden sm:inline">ETL Engine Status</span>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">GET</span>
+              <code class="text-xs font-mono">/api/v1/demo/{dataset}</code>
+              <span class="text-[11px] text-slate-500 ml-auto hidden sm:inline">Pre-loaded Dirty Ledgers</span>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">POST</span>
+              <code class="text-xs font-mono">/api/v1/analyze/rows</code>
+              <span class="text-[11px] text-slate-500 ml-auto hidden sm:inline">Dedupe + Z-Score + KPIs</span>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-600 dark:text-cyan-400">POST</span>
+              <code class="text-xs font-mono">/api/v1/export/xlsx</code>
+              <span class="text-[11px] text-slate-500 ml-auto hidden sm:inline">OpenPyXL Live Formulas + Chart</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500" data-i18n="apiPayload">Respuesta JSON del Motor ETL</h3>
+              <span id="api-connection-label" class="text-[11px] font-mono text-emerald-500"></span>
+            </div>
+            <pre id="api-json-preview" class="p-4 rounded-xl bg-slate-950 text-emerald-300 font-mono text-[11px] leading-relaxed overflow-auto max-h-72 border border-slate-800"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TOASTS -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /*************************************************************************
+     * 1. BUILT-IN REALISTIC DEMO DATASETS (CONTAIN INTENTIONAL DIRTY DATA)
+     *************************************************************************/
+    const DEMO_DATASETS = {
+      saas: {
+        filename: 'saas_b2b_q1_dirty_ledger.xlsx',
+        headers: ['Fecha', 'Categoría', 'Cliente / Proveedor', 'Ingresos', 'Gastos'],
+        rows: [
+          ['2026-01-05', 'Suscripciones SaaS', 'Vanguard Cloud Retainer', 6400, 0],
+          ['2026-01-06', 'Infraestructura Cloud', 'AWS Production Cluster', 0, 1280],
+          ['2026-01-07', 'Consultoría Ops', 'Nordic Logistics Setup', 4200, 0],
+          ['2026-01-08', 'Nómina Remota', 'Equipo Ingeniería Sem. 1', 0, 3100],
+          ['2026-01-08', 'Nómina Remota', 'Equipo Ingeniería Sem. 1', 0, 3100], // DUPLICATE
+          ['2026-01-09', 'Marketing Digital', 'LinkedIn B2B Ads', 0, 890],
+
+          ['2026-01-12', 'Suscripciones SaaS', 'Meridian FinTech Plan', 7800, 0],
+          ['2026-01-13', 'Software & Licencias', 'GitHub + Linear + Figma', 0, 420],
+          ['2026-01-14', 'Consultoría Ops', 'Solara Health Automation', 5100, 0],
+          ['2026-01-15', 'Infraestructura Cloud', 'AWS + Render Pro', 0, 1340],
+          ['2026-01-16', 'Marketing Digital', 'Google Search Campaign', 0, 950],
+          ['2026-01-16', 'Software & Licencias', 'ERROR_PENDIENTE', 'N/A', 'TBD'], // BAD AMOUNT
+
+          ['2026-01-19', 'Suscripciones SaaS', 'Kinetix AI Enterprise', 8200, 0],
+          ['2026-01-20', 'Nómina Remota', 'Equipo Ingeniería Sem. 3', 0, 3250],
+          ['2026-01-21', 'Consultoría Ops', 'Apex Staffing Integration', 4900, 0],
+          ['2026-01-22', 'Software & Licencias', 'Annual ERP License Renewal (Outlier)', 0, 9600], // Z-SCORE ANOMALY
+          ['2026-01-23', 'Marketing Digital', 'Content & Webinar Promo', 0, 780],
+          ['2026-01-23', 'Marketing Digital', 'Content & Webinar Promo', 0, 780], // DUPLICATE
+
+          ['2026-01-26', 'Suscripciones SaaS', 'BlueWave Renewal', 6900, 0],
+          ['2026-01-27', 'Infraestructura Cloud', 'Datadog + AWS', 0, 1410],
+          ['2026-01-28', 'Consultoría Ops', 'Data Pipeline Audit', 5600, 0],
+          ['2026-01-29', 'Nómina Remota', 'Equipo Ingeniería Sem. 4', 0, 3150],
+          ['', 'Suscripciones SaaS', 'Pago Wire Sin Fecha', 2400, 0], // MISSING DATE
+
+          ['2026-02-02', 'Suscripciones SaaS', 'Enterprise Expansion Pack', 18500, 0], // HIGH REVENUE ANOMALY
+          ['2026-02-03', 'Infraestructura Cloud', 'AWS Cluster Scaling', 0, 1520],
+          ['2026-02-04', 'Consultoría Ops', 'CRM Migration Sprint', 6100, 0],
+          ['2026-02-05', 'Nómina Remota', 'Equipo Ingeniería Sem. 5', 0, 3300],
+          ['2026-02-06', 'Marketing Digital', 'Outbound SDR Tools', 0, 840],
+
+          ['2026-02-09', 'Suscripciones SaaS', 'Monthly Recurring Batch', 9100, 0],
+          ['2026-02-10', 'Software & Licencias', 'OpenAI + Gemini API Usage', 0, 610],
+          ['2026-02-11', 'Consultoría Ops', 'Executive BI Dashboard', 4850, 0],
+          ['2026-02-12', 'Nómina Remota', 'Equipo Ingeniería Sem. 6', 0, 3200],
+          ['2026-02-12', 'Nómina Remota', 'Equipo Ingeniería Sem. 6', 0, 3200], // DUPLICATE
+          ['2026-02-13', 'Infraestructura Cloud', 'AWS Backup & CDN', 0, 1290]
+        ]
+      },
+      ecommerce: {
+        filename: 'ecommerce_store_feb_ledger.xlsx',
+        headers: ['Fecha', 'Categoría', 'Referencia', 'Ingresos', 'Gastos'],
+        rows: [
+          ['2026-02-02', 'Ventas Shopify', 'Lote Pedidos #101-140', 8450, 0],
+          ['2026-02-03', 'Inventario & Proveedores', 'Reposición Stock SKU-A', 0, 3400],
+          ['2026-02-04', 'Meta & TikTok Ads', 'Campaña Conversión', 0, 1450],
+          ['2026-02-05', 'Logística & Envíos', 'Courier Nacional', 0, 920],
+          ['2026-02-06', 'Ventas Amazon', 'Liquidación Sem. 1', 5120, 0],
+          ['2026-02-06', 'Ventas Amazon', 'Liquidación Sem. 1', 5120, 0], // DUPLICATE
+
+          ['2026-02-09', 'Ventas Shopify', 'Lote Pedidos #141-195', 9200, 0],
+          ['2026-02-10', 'Inventario & Proveedores', 'Reposición Stock SKU-B', 0, 3800],
+          ['2026-02-11', 'Meta & TikTok Ads', 'Retargeting San Valentín', 0, 1680],
+          ['2026-02-12', 'Logística & Envíos', 'Flete Aéreo Express (Anomalía)', 0, 7400], // ANOMALY
+          ['2026-02-13', 'Ventas Amazon', 'Liquidación Sem. 2', 5890, 0],
+
+          ['2026-02-16', 'Ventas Shopify', 'Lote Pedidos #196-248', 10400, 0],
+          ['2026-02-17', 'Comisiones Pasarela', 'Stripe + PayPal Fees', 0, 620],
+          ['2026-02-18', 'Meta & TikTok Ads', 'Campaña Evergreen', 0, 1390],
+          ['2026-02-19', 'Logística & Envíos', 'Courier Sem. 3', 0, 980],
+          ['2026-02-20', 'Ventas Amazon', 'Liquidación Sem. 3', 6150, 0],
+          ['2026-02-20', 'Comisiones Pasarela', 'Fila corrupta', '---', 'error'] // BAD AMOUNT
+        ]
+      }
+    };
+
+    /*************************************************************************
+     * 2. INTERNATIONALIZATION (ES / EN)
+     *************************************************************************/
+    const I18N = {
+      es: {
+        demoEngine: 'ETL Demo Interactivo',
+        subtitle: 'Limpieza Automática de Excel, Detección de Anomalías & Reportes con Fórmulas Vivas',
+        exportCsv: 'CSV Limpio',
+        exportXlsx: 'Descargar Excel (.xlsx)',
+        dropTitle: 'Suelta tu archivo .xlsx o .csv aquí',
+        dropChoose: 'Elegir archivo',
+        demoSaas: 'Demo: SaaS B2B',
+        demoEcom: 'Demo: E-Commerce',
+        mapperTitle: 'Mapeo Inteligente de Columnas',
+        autoDedupe: 'Eliminar duplicados automáticamente',
+        colSheet: 'Hoja',
+        colDate: 'Fecha',
+        colIncome: 'Ingresos',
+        colExpense: 'Gastos',
+        colCategory: 'Categoría',
+        colProfit: 'Ganancia Neta',
+        colMargin: 'Margen %',
+        colTx: 'Movimientos',
+        colWeek: 'Semana',
+        colRow: 'Fila Excel',
+        colType: 'Tipo',
+        colAmount: 'Monto',
+        colReason: 'Motivo Detectado',
+        colIssue: 'Incidencia',
+        colDetail: 'Detalle',
+        colActionTaken: 'Acción del Motor',
+        kpiIncome: 'Ingresos Totales',
+        kpiExpense: 'Gastos Totales',
+        kpiProfit: 'Utilidad Neta',
+        kpiMargin: 'Margen Neto',
+        kpiHealth: 'Calidad de Datos',
+        kpiTx: 'transacciones limpias',
+        kpiWeeks: 'semanas analizadas',
+        kpiIssues: 'incidencias resueltas',
+        cfoTitle: 'Diagnóstico Automático del Pipeline',
+        tabDashboard: 'Dashboard Ejecutivo',
+        tabAudit: 'Limpieza & Anomalías',
+        tabLedger: 'Resumen Semanal',
+        tabApi: 'Python ETL API',
+        chartWeeklyTitle: 'Flujo de Caja Semanal (Ingresos vs. Gastos vs. Utilidad)',
+        chartWeeklySub: 'Agrupación automática por semana calendario (Lunes a Domingo)',
+        chartCatTitle: 'Impacto Financiero por Categoría',
+        chartCatSub: 'Principales generadores de ingreso y centros de costo',
+        noCatSelected: 'Selecciona una columna de Categoría para ver este desglose.',
+        catSummaryTitle: 'Eficiencia y Margen por Categoría',
+        anomalyTitle: 'Detector Estadístico de Anomalías (Z-Score >= 2.0)',
+        anomalySub: 'Identifica transacciones atípicas que se desvían significativamente del promedio histórico',
+        hygieneTitle: 'Bitácora de Limpieza ETL (Duplicados y Errores de Formato)',
+        hygieneSub: 'Filas interceptadas automáticamente para evitar distorsiones en los totales',
+        ledgerTitle: 'Estado de Resultados Semanal (P&L)',
+        ledgerSub: 'Exportable a Excel con fórmulas vivas SUMIFS/COUNTIFS conectadas a la hoja de datos limpios',
+        apiTitle: 'Motor ETL & Generador Excel en Python',
+        apiDesc: 'Cuando corre con sheetflow_main.py, la limpieza, los cálculos Z-Score y la generación nativa de Excel con fórmulas vivas y gráficos se ejecutan en Python.',
+        openSwagger: 'Abrir Swagger UI (/docs)',
+        apiEndpoints: 'Endpoints REST del Pipeline ETL',
+        apiPayload: 'Respuesta JSON del Motor ETL',
+        noneOption: '— ninguna —',
+        noDateLabel: 'Sin fecha',
+        auditDupes: 'Duplicados Interceptados',
+        auditBad: 'Montos Inválidos',
+        auditNoDate: 'Sin Fecha Válida',
+        auditAnom: 'Anomalías Z-Score',
+        noAnomalies: 'No se detectaron anomalías estadísticas en este archivo.',
+        noHygiene: '¡Datos impecables! Cero duplicados o errores de formato.',
+        toastExcelOk: 'Excel ejecutivo con fórmulas vivas descargado',
+        toastCsvOk: 'CSV limpio descargado',
+        toastLoaded: 'Archivo procesado por el motor ETL'
+      },
+      en: {
+        demoEngine: 'Interactive ETL Demo',
+        subtitle: 'Automated Excel Cleaning, Statistical Anomaly Detection & Live-Formula Reporting',
+        exportCsv: 'Clean CSV',
+        exportXlsx: 'Download Excel (.xlsx)',
+        dropTitle: 'Drop your .xlsx or .csv file here',
+        dropChoose: 'Browse file',
+        demoSaas: 'Demo: B2B SaaS',
+        demoEcom: 'Demo: E-Commerce',
+        mapperTitle: 'Smart Column Mapper',
+        autoDedupe: 'Auto-remove duplicate rows',
+        colSheet: 'Sheet',
+        colDate: 'Date',
+        colIncome: 'Revenue',
+        colExpense: 'Expenses',
+        colCategory: 'Category',
+        colProfit: 'Net Profit',
+        colMargin: 'Margin %',
+        colTx: 'Rows',
+        colWeek: 'Week',
+        colRow: 'Excel Row',
+        colType: 'Type',
+        colAmount: 'Amount',
+        colReason: 'Detected Pattern',
+        colIssue: 'Issue',
+        colDetail: 'Detail',
+        colActionTaken: 'Engine Action',
+        kpiIncome: 'Total Revenue',
+        kpiExpense: 'Total Expenses',
+        kpiProfit: 'Net Profit',
+        kpiMargin: 'Net Margin',
+        kpiHealth: 'Data Quality Score',
+        kpiTx: 'clean transactions',
+        kpiWeeks: 'weeks analyzed',
+        kpiIssues: 'issues handled',
+        cfoTitle: 'Automated Pipeline Diagnosis',
+        tabDashboard: 'Executive Dashboard',
+        tabAudit: 'Cleaning & Anomalies',
+        tabLedger: 'Weekly P&L',
+        tabApi: 'Python ETL API',
+        chartWeeklyTitle: 'Weekly Cashflow (Revenue vs. Expenses vs. Net Profit)',
+        chartWeeklySub: 'Automatically bucketed by ISO calendar week (Mon–Sun)',
+        chartCatTitle: 'Financial Impact by Category',
+        chartCatSub: 'Primary revenue drivers and cost centers',
+        noCatSelected: 'Select a Category column to unlock this breakdown.',
+        catSummaryTitle: 'Category Breakdown & Efficiency',
+        anomalyTitle: 'Statistical Anomaly Detector (Z-Score >= 2.0)',
+        anomalySub: 'Flags outlier transactions that deviate significantly from the historical mean',
+        hygieneTitle: 'ETL Hygiene Log (Duplicates & Format Errors)',
+        hygieneSub: 'Rows intercepted automatically to protect executive totals from distortion',
+        ledgerTitle: 'Weekly Profit & Loss Statement (P&L)',
+        ledgerSub: 'Exports to Excel with live SUMIFS/COUNTIFS formulas linked to the cleaned data tab',
+        apiTitle: 'Python ETL Engine & Native Excel Builder',
+        apiDesc: 'When connected to sheetflow_main.py, data cleaning, Z-Score outlier detection, and native OpenPyXL live-formula workbook generation run in Python.',
+        openSwagger: 'Open Swagger UI (/docs)',
+        apiEndpoints: 'ETL Pipeline REST Endpoints',
+        apiPayload: 'Live ETL Engine JSON Payload',
+        noneOption: '— none —',
+        noDateLabel: 'Undated',
+        auditDupes: 'Duplicates Caught',
+        auditBad: 'Invalid Amounts',
+        auditNoDate: 'Missing Dates',
+        auditAnom: 'Z-Score Outliers',
+        noAnomalies: 'No statistical outliers detected in this dataset.',
+        noHygiene: 'Spotless data! Zero duplicates or format errors found.',
+        toastExcelOk: 'Executive Excel workbook with live formulas downloaded',
+        toastCsvOk: 'Cleaned CSV exported',
+        toastLoaded: 'File processed through ETL pipeline'
+      }
+    };
+
+    /*************************************************************************
+     * 3. APPLICATION STATE & BACKEND CONNECTOR
+     *************************************************************************/
+    const state = {
+      lang: 'es',
+      tab: 'dashboard',
+      useBackend: false,
+      filename: '',
+      workbook: null,
+      sheets: {},
+      activeSheet: 'Datos',
+      headers: [],
+      bodyRows: [],
+      headerRowIndex: 0,
+      result: null,
+      charts: []
+    };
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || key;
+    }
+
+    function fmtMoney(val) {
+      const num = Number(val) || 0;
+      return (num < 0 ? '-' : '') + '$' + Math.abs(num).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg, type = 'success') {
+      const el = document.createElement('div');
+      const cls = type === 'error'
+        ? 'bg-rose-600 text-white border-rose-500'
+        : 'bg-emerald-600 text-white border-emerald-500';
+      el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl border ${cls}`;
+      el.textContent = msg;
+      document.getElementById('toast-container').appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    async function checkPythonBackend() {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 1400);
+        const res = await fetch('/api/v1/health', { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.engine === 'python-fastapi-etl') {
+            state.useBackend = true;
+          }
+        }
+      } catch (_e) {
+        state.useBackend = false;
+      }
+    }
+
+    /*************************************************************************
+     * 4. PARSING & ETL PIPELINE (MIRRORS PYTHON FASTAPI ENGINE)
+     *************************************************************************/
+    function parseNumber(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : null;
+      if (v === null || v === undefined || String(v).trim() === '') return 0;
+      let s = String(v).replace(/[^\d,.\-]/g, '');
+      if (!/\d/.test(s)) return null;
+      if (s.includes(',') && s.includes('.')) {
+        s = s.lastIndexOf(',') > s.lastIndexOf('.')
+          ? s.replace(/\./g, '').replace(',', '.')
+          : s.replace(/,/g, '');
+      } else if (s.includes(',')) {
+        s = s.replace(',', '.');
+      }
+      const n = parseFloat(s);
+      return isNaN(n) ? null : n;
+    }
+
+    function parseDate(v) {
+      if (v instanceof Date && !isNaN(v)) {
+        return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+      }
+      if (typeof v === 'number' && v > 20000 && v < 80000) {
+        const u = new Date(Math.round((v - 25569) * 864e5));
+        return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate());
+      }
+      if (typeof v !== 'string') return null;
+      const trimmed = v.trim();
+      let m = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+      m = trimmed.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+      if (m) return new Date(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
+      return null;
+    }
+
+    function toIsoDate(d) {
+      if (!d) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getMonday(d) {
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+    }
+
+    function formatShortDate(iso) {
+      if (!iso || iso === 'undated') return t('noDateLabel');
+      const [y, m, d] = iso.split('-').map(Number);
+      const monthsEs = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+      const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const list = state.lang === 'es' ? monthsEs : monthsEn;
+      return `${d} ${list[m - 1]}`;
+    }
+
+    function runLocalETL(rows, cfg) {
+      const seen = new Set();
+      const cleanRows = [];
+      const hygieneLog = [];
+      let duplicatesCount = 0;
+      let badAmountCount = 0;
+      let missingDateCount = 0;
+
+      rows.forEach((rawRow, idx) => {
+        if (!Array.isArray(rawRow) || !rawRow.some(c => c !== null && c !== undefined && String(c).trim() !== '')) {
+          return;
+        }
+        const excelRowNum = state.headerRowIndex + idx + 2;
+        const incRaw = cfg.incomeIdx >= 0 ? rawRow[cfg.incomeIdx] : 0;
+        const expRaw = cfg.expenseIdx >= 0 ? rawRow[cfg.expenseIdx] : 0;
+        const inc = parseNumber(incRaw);
+        const exp = parseNumber(expRaw);
+
+        if (inc === null || exp === null) {
+          badAmountCount++;
+          hygieneLog.push({
+            row: excelRowNum,
+            type: 'invalid_amount',
+            detail: `Income="${incRaw ?? ''}", Expense="${expRaw ?? ''}"`,
+            action: 'Excluded'
+          });
+          return;
+        }
+
+        const parsedDt = cfg.dateIdx >= 0 ? parseDate(rawRow[cfg.dateIdx]) : null;
+        const isoDate = parsedDt ? toIsoDate(parsedDt) : '';
+        if (!parsedDt) {
+          missingDateCount++;
+          hygieneLog.push({
+            row: excelRowNum,
+            type: 'missing_date',
+            detail: `Raw date="${rawRow[cfg.dateIdx] ?? ''}"`,
+            action: 'Grouped as Undated'
+          });
+        }
+
+        const category = cfg.catIdx >= 0
+          ? (String(rawRow[cfg.catIdx] ?? '').trim() || (state.lang === 'es' ? 'Sin categoría' : 'Uncategorized'))
+          : (state.lang === 'es' ? 'General' : 'General');
+
+        const fingerprint = JSON.stringify(rawRow.map(c => String(c ?? '').trim().toLowerCase()));
+        if (seen.has(fingerprint)) {
+          duplicatesCount++;
+          hygieneLog.push({
+            row: excelRowNum,
+            type: 'duplicate',
+            detail: `${isoDate || 'N/A'} | ${category} | ${fmtMoney(inc || exp)}`,
+            action: cfg.dedupe ? 'Removed' : 'Flagged (kept)'
+          });
+          if (cfg.dedupe) return;
+        } else {
+          seen.add(fingerprint);
+        }
+
+        cleanRows.push({
+          excelRow: excelRowNum,
+          date: isoDate,
+          weekKey: parsedDt ? toIsoDate(getMonday(parsedDt)) : 'undated',
+          category,
+          income: Math.round(inc * 100) / 100,
+          expense: Math.round(exp * 100) / 100,
+          raw: rawRow
+        });
+      });
+
+      // Aggregate weeks & categories
+      const weekMap = new Map();
+      const catMap = new Map();
+      let totalIncome = 0;
+      let totalExpense = 0;
+      let minDate = null;
+      let maxDate = null;
+
+      cleanRows.forEach(r => {
+        totalIncome += r.income;
+        totalExpense += r.expense;
+        if (r.date) {
+          if (!minDate || r.date < minDate) minDate = r.date;
+          if (!maxDate || r.date > maxDate) maxDate = r.date;
+        }
+
+        const w = weekMap.get(r.weekKey) || { weekKey: r.weekKey, income: 0, expense: 0, count: 0 };
+        w.income += r.income;
+        w.expense += r.expense;
+        w.count += 1;
+        weekMap.set(r.weekKey, w);
+
+        const c = catMap.get(r.category) || { category: r.category, income: 0, expense: 0, count: 0 };
+        c.income += r.income;
+        c.expense += r.expense;
+        c.count += 1;
+        catMap.set(r.category, c);
+      });
+
+      const weeks = [...weekMap.values()]
+        .sort((a, b) => (a.weekKey === 'undated') - (b.weekKey === 'undated') || a.weekKey.localeCompare(b.weekKey))
+        .map(w => ({
+          ...w,
+          net: Math.round((w.income - w.expense) * 100) / 100,
+          marginPct: w.income > 0 ? Math.round(((w.income - w.expense) / w.income) * 1000) / 10 : 0
+        }));
+
+      const categories = [...catMap.values()]
+        .sort((a, b) => (b.income + b.expense) - (a.income + a.expense))
+        .map(c => ({
+          ...c,
+          net: Math.round((c.income - c.expense) * 100) / 100
+        }));
+
+      // Statistical Z-Score Anomaly Detection (separate for positive incomes and expenses)
+      const anomalies = [];
+      const detectOutliers = (field, label) => {
+        const vals = cleanRows.filter(r => r[field] > 0);
+        if (vals.length < 4) return;
+        const mean = vals.reduce((s, r) => s + r[field], 0) / vals.length;
+        const variance = vals.reduce((s, r) => s + Math.pow(r[field] - mean, 2), 0) / vals.length;
+        const std = Math.sqrt(variance);
+        if (std <= 0) return;
+
+        vals.forEach(r => {
+          const z = (r[field] - mean) / std;
+          if (Math.abs(z) >= 2.0) {
+            anomalies.push({
+              excelRow: r.excelRow,
+              date: r.date || 'undated',
+              category: r.category,
+              type: label,
+              amount: r[field],
+              mean: Math.round(mean * 100) / 100,
+              zScore: Math.round(z * 100) / 100
+            });
+          }
+        });
+      };
+      detectOutliers('expense', 'expense');
+      detectOutliers('income', 'income');
+      anomalies.sort((a, b) => Math.abs(b.zScore) - Math.abs(a.zScore));
+
+      const totalRowsSeen = cleanRows.length + badAmountCount + (cfg.dedupe ? duplicatesCount : 0);
+      const issuesTotal = duplicatesCount + badAmountCount + missingDateCount;
+      const qualityScore = totalRowsSeen > 0
+        ? Math.max(40, Math.min(100, Math.round(((totalRowsSeen - issuesTotal) / totalRowsSeen) * 100)))
+        : 100;
+
+      const netProfit = Math.round((totalIncome - totalExpense) * 100) / 100;
+      const netMarginPct = totalIncome > 0 ? Math.round((netProfit / totalIncome) * 1000) / 10 : 0;
+
+      return {
+        engine: state.useBackend ? 'python-fastapi-etl' : 'browser-etl-preview',
+        kpis: {
+          totalIncome: Math.round(totalIncome * 100) / 100,
+          totalExpense: Math.round(totalExpense * 100) / 100,
+          netProfit,
+          netMarginPct,
+          qualityScore,
+          cleanCount: cleanRows.length,
+          weekCount: weeks.filter(w => w.weekKey !== 'undated').length,
+          minDate,
+          maxDate
+        },
+        audit: {
+          duplicatesCount,
+          badAmountCount,
+          missingDateCount,
+          anomaliesCount: anomalies.length,
+          hygieneLog,
+          anomalies
+        },
+        weeks,
+        categories,
+        cleanRows
+      };
+    }
+
+    async function reprocessPipeline() {
+      const cfg = {
+        dateIdx: +document.getElementById('sel-date').value,
+        incomeIdx: +document.getElementById('sel-income').value,
+        expenseIdx: +document.getElementById('sel-expense').value,
+        catIdx: +document.getElementById('sel-category').value,
+        dedupe: document.getElementById('toggle-dedupe').checked
+      };
+
+      // If Python backend is running, run analysis through FastAPI REST API
+      if (state.useBackend) {
+        try {
+          const res = await fetch('/api/v1/analyze/rows', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              headers: state.headers,
+              rows: state.bodyRows,
+              headerRowOffset: state.headerRowIndex + 2,
+              dateIdx: cfg.dateIdx,
+              incomeIdx: cfg.incomeIdx,
+              expenseIdx: cfg.expenseIdx,
+              catIdx: cfg.catIdx,
+              dedupe: cfg.dedupe
+            })
+          });
+          if (res.ok) {
+            state.result = await res.json();
+            renderAll();
+            return;
+          }
+        } catch (err) {
+          console.warn('Python ETL fallback to local engine:', err);
+        }
+      }
+
+      state.result = runLocalETL(state.bodyRows, cfg);
+      renderAll();
+    }
+
+    /*************************************************************************
+     * 5. FILE LOADING & AUTO-MAPPING
+     *************************************************************************/
+    function loadDemoDataset(key) {
+      const ds = DEMO_DATASETS[key] || DEMO_DATASETS.saas;
+      state.filename = ds.filename;
+      state.sheets = { 'Ledger_Q1': [ds.headers, ...ds.rows] };
+      populateSheetSelector(['Ledger_Q1']);
+      useActiveSheet('Ledger_Q1');
+      showToast(`${t('toastLoaded')}: ${ds.filename}`);
+    }
+
+    async function handleFileUpload(file) {
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+        state.filename = file.name;
+        state.sheets = {};
+        let bestSheet = wb.SheetNames[0];
+        let bestCount = -1;
+
+        wb.SheetNames.forEach(name => {
+          const grid = XLSX.utils.sheet_to_json(wb.Sheets[name], {
+            header: 1,
+            raw: true,
+            defval: null,
+            blankrows: true
+          });
+          state.sheets[name] = grid;
+          const nonEmpty = grid.filter(r => Array.isArray(r) && r.some(x => x !== null && x !== '')).length;
+          if (nonEmpty > bestCount) {
+            bestCount = nonEmpty;
+            bestSheet = name;
+          }
+        });
+
+        populateSheetSelector(wb.SheetNames, bestSheet);
+        useActiveSheet(bestSheet);
+        showToast(`${t('toastLoaded')}: ${file.name}`);
+      } catch (err) {
+        console.error(err);
+        showToast('Could not parse file. Please upload a valid .xlsx or .csv.', 'error');
+      }
+    }
+
+    function populateSheetSelector(sheetNames, selected) {
+      const sel = document.getElementById('sel-sheet');
+      sel.innerHTML = sheetNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      sel.value = selected || sheetNames[0];
+    }
+
+    function onSheetChanged() {
+      useActiveSheet(document.getElementById('sel-sheet').value);
+    }
+
+    function useActiveSheet(sheetName) {
+      state.activeSheet = sheetName;
+      const grid = state.sheets[sheetName] || [];
+      let hIdx = grid.findIndex(r => Array.isArray(r) && r.filter(v => typeof v === 'string' && v.trim()).length >= 2);
+      if (hIdx < 0) hIdx = 0;
+
+      state.headerRowIndex = hIdx;
+      state.headers = (grid[hIdx] || []).map((v, i) => (v === null || v === '' ? `Col ${i + 1}` : String(v).trim()));
+      state.bodyRows = grid.slice(hIdx + 1);
+
+      const patterns = {
+        date: /fecha|date|dia|day|time/i,
+        income: /ingres|venta|income|revenue|entrada|credit|cobro/i,
+        expense: /gast|egres|expense|costo|cost|salida|debit|pago/i,
+        category: /categor|rubro|tipo|type|depart|area/i
+      };
+
+      const fillSelect = (id, key, allowNone) => {
+        const el = document.getElementById(id);
+        const opts = [];
+        if (allowNone) opts.push(`<option value="-1">${t('noneOption')}</option>`);
+        state.headers.forEach((h, i) => opts.push(`<option value="${i}">${escapeHtml(h)}</option>`));
+        el.innerHTML = opts.join('');
+        const match = state.headers.findIndex(h => patterns[key].test(h));
+        el.value = match >= 0 ? String(match) : (allowNone ? '-1' : '0');
+      };
+
+      fillSelect('sel-date', 'date', false);
+      fillSelect('sel-income', 'income', true);
+      fillSelect('sel-expense', 'expense', true);
+      fillSelect('sel-category', 'category', true);
+
+      reprocessPipeline();
+    }
+
+    /*************************************************************************
+     * 6. RENDERING UI, CHARTS & DIAGNOSTICS
+     *************************************************************************/
+    function applyTranslations() {
+      document.documentElement.lang = state.lang;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (I18N[state.lang][key]) el.textContent = I18N[state.lang][key];
+      });
+
+      const badge = document.getElementById('engine-badge-text');
+      if (badge && state.useBackend) {
+        badge.textContent = 'Python FastAPI + OpenPyXL';
+      }
+
+      const activeCls = 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs';
+      const idleCls = 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200';
+      document.getElementById('btn-lang-es').className = `px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${state.lang === 'es' ? activeCls : idleCls}`;
+      document.getElementById('btn-lang-en').className = `px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${state.lang === 'en' ? activeCls : idleCls}`;
+    }
+
+    function renderAll() {
+      applyTranslations();
+      if (!state.result) return;
+
+      const { kpis, audit, weeks, categories } = state.result;
+      document.getElementById('active-file-label').textContent = `${state.filename} · ${kpis.cleanCount} ${t('kpiTx')}`;
+      document.getElementById('dedupe-pill').textContent = audit.duplicatesCount;
+      document.getElementById('rows-processed-label').textContent = `${kpis.cleanCount} ${t('kpiTx')} · ${kpis.weekCount} ${t('kpiWeeks')}`;
+
+      const totalAuditItems = audit.duplicatesCount + audit.badAmountCount + audit.missingDateCount + audit.anomaliesCount;
+      document.getElementById('tab-audit-count').textContent = totalAuditItems;
+      document.getElementById('audit-quick-btn').textContent = state.lang === 'es'
+        ? `Ver Auditoría (${totalAuditItems} hallazgos)`
+        : `View Audit (${totalAuditItems} findings)`;
+
+      if (kpis.minDate && kpis.maxDate) {
+        document.getElementById('date-range-badge').textContent = `${kpis.minDate} → ${kpis.maxDate}`;
+      } else {
+        document.getElementById('date-range-badge').textContent = '';
+      }
+
+      renderKpis(kpis, audit);
+      renderCfoDiagnosis(kpis, audit, weeks, categories);
+      renderCategoryCards(categories);
+      renderAuditTab(audit);
+      renderLedgerTab(weeks, kpis);
+      renderApiTab();
+      updateTabs();
+      drawCharts();
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderKpis(kpis, audit) {
+      const profitColor = kpis.netProfit >= 0 ? 'text-emerald-500' : 'text-rose-500';
+      const healthColor = kpis.qualityScore >= 85 ? 'text-emerald-500' : kpis.qualityScore >= 70 ? 'text-amber-500' : 'text-rose-500';
+      const totalHandled = audit.duplicatesCount + audit.badAmountCount + audit.missingDateCount;
+
+      document.getElementById('kpi-grid').innerHTML = `
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">${t('kpiIncome')}</p>
+            <i data-lucide="arrow-up-right" class="w-4 h-4 text-emerald-500"></i>
+          </div>
+          <p class="text-xl sm:text-2xl font-extrabold font-mono text-emerald-500 mt-1.5">${fmtMoney(kpis.totalIncome)}</p>
+          <p class="text-[11px] text-slate-400 mt-1">${kpis.weekCount} ${t('kpiWeeks')}</p>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">${t('kpiExpense')}</p>
+            <i data-lucide="arrow-down-right" class="w-4 h-4 text-rose-500"></i>
+          </div>
+          <p class="text-xl sm:text-2xl font-extrabold font-mono text-rose-500 mt-1.5">${fmtMoney(kpis.totalExpense)}</p>
+          <p class="text-[11px] text-slate-400 mt-1">${kpis.cleanCount} ${t('kpiTx')}</p>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">${t('kpiProfit')}</p>
+            <i data-lucide="wallet" class="w-4 h-4 text-cyan-500"></i>
+          </div>
+          <p class="text-xl sm:text-2xl font-extrabold font-mono ${profitColor} mt-1.5">${fmtMoney(kpis.netProfit)}</p>
+          <p class="text-[11px] text-slate-400 mt-1">P&amp;L Net Balance</p>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">${t('kpiMargin')}</p>
+            <i data-lucide="percent" class="w-4 h-4 text-indigo-500"></i>
+          </div>
+          <p class="text-xl sm:text-2xl font-extrabold font-mono mt-1.5">${kpis.netMarginPct}%</p>
+          <p class="text-[11px] text-slate-400 mt-1">${kpis.netMarginPct >= 25 ? (state.lang === 'es' ? 'Rentabilidad saludable' : 'Healthy profitability') : (state.lang === 'es' ? 'Revisar estructura de costos' : 'Monitor cost structure')}</p>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">${t('kpiHealth')}</p>
+            <i data-lucide="shield-check" class="w-4 h-4 text-amber-500"></i>
+          </div>
+          <p class="text-xl sm:text-2xl font-extrabold font-mono ${healthColor} mt-1.5">${kpis.qualityScore}/100</p>
+          <p class="text-[11px] text-slate-400 mt-1">${totalHandled} ${t('kpiIssues')} · ${audit.anomaliesCount} outliers</p>
+        </div>
+      `;
+    }
+
+    function renderCfoDiagnosis(kpis, audit, weeks, categories) {
+      const datedWeeks = weeks.filter(w => w.weekKey !== 'undated');
+      const bestWeek = datedWeeks.length ? datedWeeks.reduce((a, b) => (b.net > a.net ? b : a)) : null;
+      const topCost = categories.filter(c => c.expense > 0).sort((a, b) => b.expense - a.expense)[0];
+
+      let msg = '';
+      if (state.lang === 'es') {
+        msg = `El margen neto consolidado es de ${kpis.netMarginPct}% (${fmtMoney(kpis.netProfit)}). `;
+        if (bestWeek) msg += `La semana más rentable inició el ${formatShortDate(bestWeek.weekKey)} (${fmtMoney(bestWeek.net)}). `;
+        if (topCost) msg += `El mayor centro de costo fue "${topCost.category}" (${fmtMoney(topCost.expense)}). `;
+        if (audit.duplicatesCount > 0 || audit.anomaliesCount > 0) {
+          msg += `El motor ETL detectó ${audit.duplicatesCount} duplicado(s) y ${audit.anomaliesCount} anomalía(s) estadística(s) para revisión.`;
+        }
+      } else {
+        msg = `Consolidated net margin stands at ${kpis.netMarginPct}% (${fmtMoney(kpis.netProfit)}). `;
+        if (bestWeek) msg += `Strongest week started on ${formatShortDate(bestWeek.weekKey)} (${fmtMoney(bestWeek.net)}). `;
+        if (topCost) msg += `Top cost center was "${topCost.category}" (${fmtMoney(topCost.expense)}). `;
+        if (audit.duplicatesCount > 0 || audit.anomaliesCount > 0) {
+          msg += `The ETL engine caught ${audit.duplicatesCount} duplicate(s) and flagged ${audit.anomaliesCount} statistical outlier(s).`;
+        }
+      }
+      document.getElementById('cfo-summary-text').textContent = msg;
+    }
+
+    function renderCategoryCards(categories) {
+      const box = document.getElementById('category-cards');
+      box.innerHTML = categories.slice(0, 8).map(c => {
+        const netCls = c.net >= 0 ? 'text-emerald-500' : 'text-rose-500';
+        return `
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-bold truncate">${escapeHtml(c.category)}</p>
+              <span class="text-[10px] font-mono text-slate-400">${c.count} tx</span>
+            </div>
+            <p class="text-sm font-extrabold font-mono ${netCls}">${fmtMoney(c.net)}</p>
+            <div class="flex items-center justify-between text-[10px] text-slate-500 font-mono pt-1 border-t border-slate-200/60 dark:border-slate-800">
+              <span>+${fmtMoney(c.income)}</span>
+              <span>-${fmtMoney(c.expense)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAuditTab(audit) {
+      document.getElementById('audit-cards').innerHTML = `
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-500">${t('auditDupes')}</p>
+          <p class="text-2xl font-extrabold font-mono text-amber-500 mt-1">${audit.duplicatesCount}</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-500">${t('auditBad')}</p>
+          <p class="text-2xl font-extrabold font-mono text-rose-500 mt-1">${audit.badAmountCount}</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-500">${t('auditNoDate')}</p>
+          <p class="text-2xl font-extrabold font-mono text-cyan-500 mt-1">${audit.missingDateCount}</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4">
+          <p class="text-xs text-slate-500">${t('auditAnom')}</p>
+          <p class="text-2xl font-extrabold font-mono text-violet-500 mt-1">${audit.anomaliesCount}</p>
+        </div>
+      `;
+
+      const anomTbody = document.getElementById('anomaly-tbody');
+      if (!audit.anomalies.length) {
+        anomTbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-emerald-500 font-medium">${t('noAnomalies')}</td></tr>`;
+      } else {
+        anomTbody.innerHTML = audit.anomalies.map(a => {
+          const isExp = a.type === 'expense';
+          const reason = state.lang === 'es'
+            ? `Supera en ${Math.abs(a.zScore)}σ el promedio de la serie (${fmtMoney(a.mean)})`
+            : `Exceeds series mean (${fmtMoney(a.mean)}) by ${Math.abs(a.zScore)}σ`;
+          return `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+              <td class="py-3 px-4 font-mono text-slate-400">#${a.excelRow}</td>
+              <td class="py-3 px-4 font-mono">${escapeHtml(a.date)}</td>
+              <td class="py-3 px-4 font-semibold">${escapeHtml(a.category)}</td>
+              <td class="py-3 px-4">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isExp ? 'bg-rose-500/15 text-rose-500' : 'bg-emerald-500/15 text-emerald-500'}">
+                  ${isExp ? (state.lang === 'es' ? 'Gasto Atípico' : 'Expense Spike') : (state.lang === 'es' ? 'Ingreso Atípico' : 'Revenue Spike')}
+                </span>
+              </td>
+              <td class="py-3 px-4 text-right font-mono font-bold">${fmtMoney(a.amount)}</td>
+              <td class="py-3 px-4 text-right font-mono font-bold text-violet-500">${a.zScore > 0 ? '+' : ''}${a.zScore}σ</td>
+              <td class="py-3 px-4 text-slate-500 dark:text-slate-400">${reason}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const hygTbody = document.getElementById('hygiene-tbody');
+      if (!audit.hygieneLog.length) {
+        hygTbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-emerald-500 font-medium">${t('noHygiene')}</td></tr>`;
+      } else {
+        hygTbody.innerHTML = audit.hygieneLog.map(item => `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+            <td class="py-3 px-4 font-mono text-slate-400">#${item.row}</td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                item.type === 'duplicate' ? 'bg-amber-500/15 text-amber-500' :
+                item.type === 'invalid_amount' ? 'bg-rose-500/15 text-rose-500' :
+                'bg-cyan-500/15 text-cyan-500'
+              }">${escapeHtml(item.type)}</span>
+            </td>
+            <td class="py-3 px-4 font-mono text-[11px] text-slate-600 dark:text-slate-300">${escapeHtml(item.detail)}</td>
+            <td class="py-3 px-4 font-semibold text-emerald-600 dark:text-emerald-400">${escapeHtml(item.action)}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    function renderLedgerTab(weeks, kpis) {
+      document.getElementById('ledger-tbody').innerHTML = weeks.map(w => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+          <td class="py-3 px-4 text-left font-sans font-semibold">${w.weekKey === 'undated' ? t('noDateLabel') : (state.lang === 'es' ? 'Sem. ' : 'Wk ') + formatShortDate(w.weekKey)}</td>
+          <td class="py-3 px-4 text-emerald-600 dark:text-emerald-400">${fmtMoney(w.income)}</td>
+          <td class="py-3 px-4 text-rose-600 dark:text-rose-400">${fmtMoney(w.expense)}</td>
+          <td class="py-3 px-4 font-bold ${w.net < 0 ? 'text-rose-500' : ''}">${fmtMoney(w.net)}</td>
+          <td class="py-3 px-4 text-slate-500">${w.marginPct}%</td>
+          <td class="py-3 px-4 text-slate-500">${w.count}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('ledger-tfoot').innerHTML = `
+        <tr>
+          <td class="py-3.5 px-4 text-left font-sans">TOTAL</td>
+          <td class="py-3.5 px-4 text-emerald-500">${fmtMoney(kpis.totalIncome)}</td>
+          <td class="py-3.5 px-4 text-rose-500">${fmtMoney(kpis.totalExpense)}</td>
+          <td class="py-3.5 px-4 ${kpis.netProfit < 0 ? 'text-rose-500' : 'text-emerald-500'}">${fmtMoney(kpis.netProfit)}</td>
+          <td class="py-3.5 px-4">${kpis.netMarginPct}%</td>
+          <td class="py-3.5 px-4">${kpis.cleanCount}</td>
+        </tr>
+      `;
+    }
+
+    function renderApiTab() {
+      document.getElementById('api-connection-label').textContent = state.useBackend
+        ? 'CONNECTED: python-fastapi-etl'
+        : 'STANDALONE PREVIEW MODE';
+
+      const preview = {
+        engine: state.result.engine,
+        filename: state.filename,
+        kpis: state.result.kpis,
+        auditSummary: {
+          duplicatesCount: state.result.audit.duplicatesCount,
+          badAmountCount: state.result.audit.badAmountCount,
+          missingDateCount: state.result.audit.missingDateCount,
+          anomaliesCount: state.result.audit.anomaliesCount
+        },
+        sampleWeeks: state.result.weeks.slice(0, 2),
+        sampleAnomalies: state.result.audit.anomalies.slice(0, 2)
+      };
+      document.getElementById('api-json-preview').textContent = JSON.stringify(preview, null, 2);
+    }
+
+    function drawCharts() {
+      state.charts.forEach(c => c.destroy());
+      state.charts = [];
+      if (!state.result || state.tab !== 'dashboard') return;
+
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.25)';
+      const textColor = isDark ? '#94a3b8' : '#475569';
+      Chart.defaults.color = textColor;
+      Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+
+      const { weeks, categories } = state.result;
+
+      // Chart 1: Weekly Cashflow Combo
+      state.charts.push(new Chart(document.getElementById('chart-weekly'), {
+        type: 'bar',
+        data: {
+          labels: weeks.map(w => w.weekKey === 'undated' ? t('noDateLabel') : formatShortDate(w.weekKey)),
+          datasets: [
+            {
+              label: t('colIncome'),
+              data: weeks.map(w => w.income),
+              backgroundColor: 'rgba(16, 185, 129, 0.82)',
+              borderRadius: 6
+            },
+            {
+              label: t('colExpense'),
+              data: weeks.map(w => w.expense),
+              backgroundColor: 'rgba(244, 63, 94, 0.80)',
+              borderRadius: 6
+            },
+            {
+              type: 'line',
+              label: t('colProfit'),
+              data: weeks.map(w => w.net),
+              borderColor: '#38bdf8',
+              backgroundColor: '#38bdf8',
+              borderWidth: 2.5,
+              tension: 0.3,
+              pointRadius: 4
+            }
+          ]
+        },
+        options: {
+          maintainAspectRatio: false,
+          scales: {
+            x: { grid: { color: gridColor } },
+            y: { grid: { color: gridColor }, ticks: { callback: v => '$' + v.toLocaleString() } }
+          },
+          plugins: {
+            legend: { position: 'bottom' },
+            tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMoney(c.raw)}` } }
+          }
+        }
+      }));
+
+      // Chart 2: Category Breakdown
+      const catSelected = +document.getElementById('sel-category').value >= 0;
+      document.getElementById('cat-chart-container').classList.toggle('hidden', !catSelected);
+      document.getElementById('cat-chart-empty').classList.toggle('hidden', catSelected);
+      document.getElementById('cat-chart-empty').classList.toggle('flex', !catSelected);
+
+      if (catSelected) {
+        const topCats = categories.slice(0, 7);
+        state.charts.push(new Chart(document.getElementById('chart-category'), {
+          type: 'bar',
+          data: {
+            labels: topCats.map(c => c.category),
+            datasets: [
+              { label: t('colIncome'), data: topCats.map(c => c.income), backgroundColor: 'rgba(16, 185, 129, 0.82)', borderRadius: 5 },
+              { label: t('colExpense'), data: topCats.map(c => c.expense), backgroundColor: 'rgba(244, 63, 94, 0.80)', borderRadius: 5 }
+            ]
+          },
+          options: {
+            indexAxis: 'y',
+            maintainAspectRatio: false,
+            scales: {
+              x: { grid: { color: gridColor }, ticks: { callback: v => '$' + v.toLocaleString() } },
+              y: { grid: { display: false } }
+            },
+            plugins: {
+              legend: { position: 'bottom' },
+              tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMoney(c.raw)}` } }
+            }
+          }
+        }));
+      }
+    }
+
+    function updateTabs() {
+      ['dashboard', 'audit', 'ledger', 'api'].forEach(tab => {
+        const btn = document.getElementById(`tab-${tab}`);
+        const view = document.getElementById(`view-${tab}`);
+        const active = state.tab === tab;
+        btn.className = active
+          ? 'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs transition-all'
+          : 'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 transition-all';
+        view.classList.toggle('hidden', !active);
+      });
+    }
+
+    function setTab(tab) {
+      state.tab = tab;
+      updateTabs();
+      if (tab === 'dashboard') drawCharts();
+    }
+
+    function setLanguage(lang) {
+      state.lang = lang;
+      renderAll();
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('theme-icon').setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+      if (window.lucide) lucide.createIcons();
+      drawCharts();
+    }
+
+    /*************************************************************************
+     * 7. REAL EXPORTS: PYTHON OPENPYXL OR STANDARD BROWSER EXCELJS (FIXED!)
+     *************************************************************************/
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCleanCSV() {
+      if (!state.result) return;
+      const rows = state.result.cleanRows;
+      const header = ['Date', 'Week_Start', 'Category', 'Income_USD', 'Expense_USD', 'Net_USD'];
+      const lines = rows.map(r =>
+        [r.date || 'Undated', r.weekKey, r.category, r.income, r.expense, (r.income - r.expense).toFixed(2)]
+          .map(v => `"${String(v).replace(/"/g, '""')}"`)
+          .join(',')
+      );
+      const csv = '\ufeff' + [header.join(','), ...lines].join('\n');
+      const base = (state.filename || 'sheetflow').replace(/\.[^.]+$/, '');
+      triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `${base}_cleaned.csv`);
+      showToast(t('toastCsvOk'));
+    }
+
+    async function exportExecutiveExcel() {
+      if (!state.result) return;
+      const base = (state.filename || 'sheetflow_report').replace(/\.[^.]+$/, '');
+      const outName = `${base}_executive_report.xlsx`;
+
+      // Option A: If Python FastAPI backend is active, generate native Excel via OpenPyXL
+      if (state.useBackend) {
+        try {
+          const res = await fetch('/api/v1/export/xlsx', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              filename: state.filename,
+              cleanRows: state.result.cleanRows,
+              weeks: state.result.weeks,
+              categories: state.result.categories,
+              kpis: state.result.kpis
+            })
+          });
+          if (res.ok) {
+            const blob = await res.blob();
+            triggerBlobDownload(blob, outName);
+            showToast(t('toastExcelOk') + ' (Python OpenPyXL)');
+            return;
+          }
+        } catch (err) {
+          console.warn('OpenPyXL export fallback to ExcelJS:', err);
+        }
+      }
+
+      // Option B: Standalone Browser ExcelJS with live SUM/SUMIFS/COUNTIFS formulas
+      try {
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'SheetFlow Analytics';
+        wb.calcProperties = { fullCalcOnLoad: true };
+
+        const sr = wb.addWorksheet('Executive_Report', { views: [{ showGridLines: false }] });
+        const sd = wb.addWorksheet('Clean_Data');
+
+        const moneyFmt = '$#,##0.00;[Red]-$#,##0.00';
+        const dateFmt = 'yyyy-mm-dd';
+        const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+
+        // Sheet 2: Clean_Data
+        sd.addRow(['Date', 'Category', 'Revenue_USD', 'Expenses_USD']);
+        sd.getRow(1).eachCell(c => {
+          c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+          c.fill = headerFill;
+        });
+
+        state.result.cleanRows.forEach(r => {
+          const dtVal = r.date ? new Date(r.date + 'T00:00:00Z') : null;
+          sd.addRow([dtVal || 'Undated', r.category, r.income, r.expense]);
+        });
+
+        sd.getColumn(1).width = 14; sd.getColumn(1).numFmt = dateFmt;
+        sd.getColumn(2).width = 24;
+        sd.getColumn(3).width = 16; sd.getColumn(3).numFmt = moneyFmt;
+        sd.getColumn(4).width = 16; sd.getColumn(4).numFmt = moneyFmt;
+        sd.views = [{ state: 'frozen', ySplit: 1 }];
+
+        // Sheet 1: Executive_Report with live Excel formulas
+        ['A', 'B', 'C', 'D', 'E', 'F'].forEach((col, i) => {
+          sr.getColumn(col).width = [16, 14, 16, 16, 16, 14][i];
+        });
+
+        sr.getCell('A1').value = 'SheetFlow Analytics — Weekly Financial Report';
+        sr.getCell('A1').font = { size: 16, bold: true, color: { argb: 'FF0F172A' } };
+        sr.getCell('A2').value = `Source: ${state.filename} | Data Quality Score: ${state.result.kpis.qualityScore}/100`;
+        sr.getCell('A2').font = { size: 10, color: { argb: 'FF64748B' } };
+
+        const kpiDefs = [
+          ['A', 'Total Revenue', 'SUM(Clean_Data!$C:$C)', state.result.kpis.totalIncome, 'FF059669'],
+          ['C', 'Total Expenses', 'SUM(Clean_Data!$D:$D)', state.result.kpis.totalExpense, 'FFE11D48'],
+          ['E', 'Net Profit', 'A5-C5', state.result.kpis.netProfit, 'FF0F172A']
+        ];
+        kpiDefs.forEach(([col, label, formula, result, argb]) => {
+          sr.getCell(col + '4').value = label;
+          sr.getCell(col + '4').font = { bold: true, color: { argb: 'FF64748B' } };
+          const cell = sr.getCell(col + '5');
+          cell.value = { formula, result };
+          cell.numFmt = moneyFmt;
+          cell.font = { size: 14, bold: true, color: { argb } };
+        });
+
+        const tableHeaders = ['Week Start', 'Week End', 'Revenue', 'Expenses', 'Net Profit', 'Rows'];
+        tableHeaders.forEach((h, i) => {
+          const cell = sr.getCell(7, i + 1);
+          cell.value = h;
+          cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+          cell.fill = headerFill;
+        });
+
+        let rIdx = 8;
+        const datedWeeks = state.result.weeks.filter(w => w.weekKey !== 'undated');
+        datedWeeks.forEach(w => {
+          const startDt = new Date(w.weekKey + 'T00:00:00Z');
+          const endDt = new Date(startDt.getTime() + 6 * 86400000);
+          sr.getCell(`A${rIdx}`).value = startDt;
+          sr.getCell(`A${rIdx}`).numFmt = dateFmt;
+          sr.getCell(`B${rIdx}`).value = { formula: `A${rIdx}+6`, result: endDt };
+          sr.getCell(`B${rIdx}`).numFmt = dateFmt;
+          sr.getCell(`C${rIdx}`).value = { formula: `SUMIFS(Clean_Data!$C:$C,Clean_Data!$A:$A,">="&$A${rIdx},Clean_Data!$A:$A,"<"&$A${rIdx}+7)`, result: w.income };
+          sr.getCell(`D${rIdx}`).value = { formula: `SUMIFS(Clean_Data!$D:$D,Clean_Data!$A:$A,">="&$A${rIdx},Clean_Data!$A:$A,"<"&$A${rIdx}+7)`, result: w.expense };
+          sr.getCell(`E${rIdx}`).value = { formula: `C${rIdx}-D${rIdx}`, result: w.net };
+          sr.getCell(`F${rIdx}`).value = { formula: `COUNTIFS(Clean_Data!$A:$A,">="&$A${rIdx},Clean_Data!$A:$A,"<"&$A${rIdx}+7)`, result: w.count };
+          ['C', 'D', 'E'].forEach(col => (sr.getCell(`${col}${rIdx}`).numFmt = moneyFmt));
+          rIdx++;
+        });
+
+        // Total row
+        const lastDataRow = Math.max(8, rIdx - 1);
+        sr.getCell(`A${rIdx}`).value = 'TOTAL';
+        sr.getCell(`A${rIdx}`).font = { bold: true };
+        ['C', 'D', 'E', 'F'].forEach((col, i) => {
+          const totals = [state.result.kpis.totalIncome, state.result.kpis.totalExpense, state.result.kpis.netProfit, state.result.kpis.cleanCount];
+          const c = sr.getCell(`${col}${rIdx}`);
+          c.value = { formula: `SUM(${col}8:${col}${lastDataRow})`, result: totals[i] };
+          c.font = { bold: true };
+          if (i < 3) c.numFmt = moneyFmt;
+        });
+
+        const buf = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        triggerBlobDownload(blob, outName);
+        showToast(t('toastExcelOk'));
+      } catch (err) {
+        console.error(err);
+        showToast('Excel export error: ' + err.message, 'error');
+      }
+    }
+
+    /*************************************************************************
+     * 8. EVENT LISTENERS & BOOTSTRAP
+     *************************************************************************/
+    const dropzone = document.getElementById('dropzone');
+    document.getElementById('file-input').addEventListener('change', e => {
+      if (e.target.files[0]) handleFileUpload(e.target.files[0]);
+      e.target.value = '';
+    });
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropzone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropzone.classList.add('drop-active');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      dropzone.addEventListener(evt, e => {
+        e.preventDefault();
+        dropzone.classList.remove('drop-active');
+      });
+    });
+    dropzone.addEventListener('drop', e => {
+      if (e.dataTransfer.files[0]) handleFileUpload(e.dataTransfer.files[0]);
+    });
+
+    window.onload = async () => {
+      await checkPythonBackend();
+      loadDemoDataset('saas');
+    };
+  </script>
+</body>
+</html>
